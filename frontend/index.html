@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AetherSniff - Wireshark Live Web Monitor</title>
+    <!-- Premium Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            const div = document.createElement('div');
+            div.style.position = 'fixed';
+            div.style.top = '10px';
+            div.style.left = '10px';
+            div.style.background = 'rgba(255, 0, 0, 0.9)';
+            div.style.color = '#fff';
+            div.style.padding = '10px';
+            div.style.zIndex = '99999';
+            div.style.fontFamily = 'monospace';
+            div.style.borderRadius = '5px';
+            div.style.border = '2px solid white';
+            div.style.fontSize = '12px';
+            div.innerHTML = '<strong>JS Error:</strong> ' + message + ' <br>at ' + source + ':' + lineno + ':' + colno;
+            document.body.appendChild(div);
+        };
+    </script>
+    <div class="dashboard-container">
+        <!-- Top Navigation / Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <i data-lucide="activity" class="logo-icon"></i>
+                <div class="logo-text">
+                    <h1>AetherSniff</h1>
+                    <span>Wireshark Live Bridge</span>
+                </div>
+            </div>
+            <nav class="header-nav">
+                <a href="#" class="nav-btn active" data-tab="dashboard-view"><i data-lucide="layout-dashboard"></i> Dashboard</a>
+                <a href="#" class="nav-btn" data-tab="analyst-view"><i data-lucide="brain-circuit"></i> AI Analyst</a>
+                <a href="#" class="nav-btn" data-tab="alerts-view"><i data-lucide="shield-alert"></i> Security Alerts</a>
+            </nav>
+            <div class="header-controls">
+                <div id="connection-status" class="status-indicator disconnected">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Disconnected</span>
+                </div>
+                <select id="interface-select" class="search-input" style="width: 180px;">
+                    <option value="">Loading Interfaces...</option>
+                </select>
+                <button id="start-btn" class="control-btn start-btn" title="Start Capture" disabled>
+                    <i data-lucide="play"></i> Start
+                </button>
+                <button id="stop-btn" class="control-btn stop-btn" title="Stop Capture" disabled>
+                    <i data-lucide="square"></i> Stop
+                </button>
+                <button id="clear-btn" class="control-btn" title="Clear Dashboard">
+                    <i data-lucide="trash-2"></i> Clear
+                </button>
+            </div>
+        </header>
+
+        <!-- ===================================================================
+             PANEL 1: Dashboard View
+             =================================================================== -->
+        <div id="dashboard-view" class="view-panel">
+            <!-- Metrics Cards Section -->
+            <section class="metrics-grid">
+                <div class="metric-card glass">
+                    <div class="metric-info">
+                        <span class="metric-label">Total Packets</span>
+                        <h2 id="metric-total-packets">0</h2>
+                    </div>
+                    <div class="metric-icon-box blue">
+                        <i data-lucide="file-text"></i>
+                    </div>
+                </div>
+                <div class="metric-card glass">
+                    <div class="metric-info">
+                        <span class="metric-label">Data Volume</span>
+                        <h2 id="metric-total-volume">0 B</h2>
+                    </div>
+                    <div class="metric-icon-box green">
+                        <i data-lucide="database"></i>
+                    </div>
+                </div>
+                <div class="metric-card glass">
+                    <div class="metric-info">
+                        <span class="metric-label">Bandwidth Rate</span>
+                        <h2 id="metric-bandwidth">0 B/s</h2>
+                    </div>
+                    <div class="metric-icon-box purple">
+                        <i data-lucide="arrow-up-down"></i>
+                    </div>
+                </div>
+                <div class="metric-card glass">
+                    <div class="metric-info">
+                        <span class="metric-label">Active Protocols</span>
+                        <h2 id="metric-protocols-count">0</h2>
+                    </div>
+                    <div class="metric-icon-box orange">
+                        <i data-lucide="cpu"></i>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Main Workspace Grid -->
+            <main class="workspace-grid">
+                <!-- Left Side: Live Packet Stream Table -->
+                <section class="panel live-stream-panel glass">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <i data-lucide="radio" class="pulse-icon"></i>
+                            <h2>Live Packet Stream</h2>
+                        </div>
+                        <div class="filter-controls">
+                            <input type="text" id="table-search" placeholder="Filter protocol, IP, or info..." class="search-input">
+                        </div>
+                    </div>
+                    <div class="table-container">
+                        <table id="packet-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 60px;">No.</th>
+                                    <th style="width: 90px;">Time</th>
+                                    <th style="width: 140px;">Source</th>
+                                    <th style="width: 140px;">Destination</th>
+                                    <th style="width: 90px;">Protocol</th>
+                                    <th style="width: 80px;">Length</th>
+                                    <th>Info</th>
+                                </tr>
+                            </thead>
+                            <tbody id="packet-table-body">
+                                <!-- Packets will append dynamically here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Right Side: Analytics & Details -->
+                <div class="analytics-column">
+                    <!-- Visual Charts Panel -->
+                    <section class="panel chart-panel glass">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i data-lucide="bar-chart-3"></i>
+                                <h2>Traffic Analytics</h2>
+                            </div>
+                            <div class="chart-toggles">
+                                <button id="btn-chart-volume" class="chart-toggle-btn active">Volume</button>
+                                <button id="btn-chart-proto" class="chart-toggle-btn">Protocols</button>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="traffic-line-chart"></canvas>
+                            <canvas id="protocol-doughnut-chart" class="hidden"></canvas>
+                        </div>
+                    </section>
+
+                    <!-- Detailed Packet Inspector Panel -->
+                    <section class="panel inspector-panel glass">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <i data-lucide="binary"></i>
+                                <h2>Packet Inspector</h2>
+                            </div>
+                        </div>
+                        <div class="inspector-content">
+                            <div id="inspector-placeholder" class="inspector-placeholder">
+                                <i data-lucide="search" class="placeholder-icon"></i>
+                                <p>Select a packet from the stream to view full header details</p>
+                            </div>
+                            <div id="inspector-details" class="inspector-details hidden">
+                                <div class="detail-header">
+                                    <span id="inspector-proto-badge" class="proto-badge">TCP</span>
+                                    <span id="inspector-packet-no">Packet #0</span>
+                                </div>
+                                <div class="detail-fields">
+                                    <div class="detail-field">
+                                        <span class="field-label">Timestamp:</span>
+                                        <span id="ins-time" class="field-val jetbrains">0.000000</span>
+                                    </div>
+                                    <div class="detail-field">
+                                        <span class="field-label">Source IP:</span>
+                                        <span id="ins-src" class="field-val jetbrains">127.0.0.1</span>
+                                    </div>
+                                    <div class="detail-field">
+                                        <span class="field-label">Destination IP:</span>
+                                        <span id="ins-dst" class="field-val jetbrains">127.0.0.1</span>
+                                    </div>
+                                    <div class="detail-field">
+                                        <span class="field-label">Packet Length:</span>
+                                        <span id="ins-len" class="field-val jetbrains">0 bytes</span>
+                                    </div>
+                                    <div class="detail-field full-width">
+                                        <span class="field-label">Info summary:</span>
+                                        <span id="ins-info" class="field-val info-summary">No packet selected.</span>
+                                    </div>
+                                </div>
+
+                                <!-- Full Dissected Protocol Details (Wireshark Tree style) -->
+                                <div class="full-details-section" style="margin-top: 15px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 15px;">
+                                    <h3 style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                                        <i data-lucide="binary" style="width: 14px; height: 14px; color: var(--accent-blue);"></i> Protocol Dissection Tree
+                                    </h3>
+                                    <div id="ins-full-details-loading" class="ai-loading hidden" style="font-size: 12px; margin-bottom: 8px; padding: 0 4px;">
+                                        <i data-lucide="loader-2" class="spin-icon"></i>
+                                        <span>Querying packet dissection...</span>
+                                    </div>
+                                    <pre id="ins-full-details" class="jetbrains" style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.04); border-radius: 6px; padding: 10px; font-size: 11.5px; line-height: 1.5; color: #8e9bb5; max-height: 180px; overflow-y: auto; white-space: pre-wrap; font-family: 'JetBrains Mono', monospace;"></pre>
+                                </div>
+                                
+                                <!-- Local AI Analysis Section -->
+                                <div class="ai-analysis-section">
+                                    <div class="ai-controls">
+                                        <select id="inspector-ai-model-select" class="search-input" style="width: 140px; height: 32px;">
+                                            <option value="">Querying Models...</option>
+                                        </select>
+                                        <button id="ai-analyze-btn" class="control-btn ai-btn" title="Analyze with local Ollama AI">
+                                            <i data-lucide="sparkles"></i> AI Analyze
+                                        </button>
+                                    </div>
+                                    <div id="ai-response-box" class="ai-response-box hidden">
+                                        <div id="ai-loading" class="ai-loading hidden">
+                                            <i data-lucide="loader-2" class="spin-icon"></i>
+                                            <span>Generating insights...</span>
+                                        </div>
+                                        <div id="ai-text-output" class="ai-text-output"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </main>
+        </div>
+
+        <!-- ===================================================================
+             PANEL 2: AI Analyst Feed View
+             =================================================================== -->
+        <div id="analyst-view" class="view-panel hidden">
+            <main class="workspace-grid" style="grid-template-columns: 320px 1fr; height: calc(100vh - 120px);">
+                <!-- Left Side: AI Control Configuration -->
+                <section class="panel glass" style="padding: 20px; gap: 20px; overflow-y: auto;">
+                    <div class="panel-header" style="padding: 0; border: none; margin-bottom: 10px;">
+                        <div class="panel-title">
+                            <i data-lucide="sliders" style="color: #e040fb;"></i>
+                            <h2>Analyst Settings</h2>
+                        </div>
+                    </div>
+
+                    <!-- Ollama Connection Status -->
+                    <div class="ai-config-group">
+                        <label class="field-label">Ollama Service Status</label>
+                        <div id="ollama-status-badge" class="field-val jetbrains error" style="display: flex; align-items: center; gap: 8px; font-weight: 500;">
+                            <span class="status-dot" style="background-color: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); width: 6px; height: 6px;"></span>
+                            <span id="ollama-status-text">Checking Service...</span>
+                        </div>
+                    </div>
+
+                    <!-- Ollama Model Dropdown -->
+                    <div class="ai-config-group">
+                        <label class="field-label" style="display: flex; justify-content: space-between; align-items: center;">
+                            <span>Target AI Model</span>
+                            <a href="#" id="refresh-models-link" style="color: #e040fb; font-size: 11px; text-decoration: none; display: flex; align-items: center; gap: 3px;">
+                                <i data-lucide="refresh-cw" style="width: 10px; height: 10px;"></i> Refresh
+                            </a>
+                        </label>
+                        <select id="ai-model-select" class="search-input" style="width: 100%; margin-top: 6px;">
+                            <option value="">Querying Models...</option>
+                        </select>
+                    </div>
+
+                    <!-- Auto-Analysis Toggle -->
+                    <div class="ai-config-group" style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.15); padding: 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.03);">
+                        <div style="display: flex; flex-direction: column; gap: 2px;">
+                            <span style="font-size: 13px; font-weight: 600;">Auto-Analyze</span>
+                            <span style="font-size: 11px; color: var(--text-secondary);">Analyze incoming packets</span>
+                        </div>
+                        <label class="switch-container" style="position: relative; display: inline-block; width: 44px; height: 22px;">
+                            <input type="checkbox" id="ai-auto-toggle" style="opacity: 0; width: 0; height: 0;">
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+
+                    <!-- Protocol Filtering -->
+                    <div class="ai-config-group">
+                        <label class="field-label">Protocol Filter</label>
+                        <input type="text" id="ai-filter-protocols" placeholder="e.g. DNS, HTTP, TLS (blank for all)" class="search-input" style="width: 100%; margin-top: 6px;">
+                    </div>
+
+                    <!-- Rate Limit Slider -->
+                    <div class="ai-config-group">
+                        <label class="field-label" style="display: flex; justify-content: space-between;">
+                            <span>Analysis Rate Limit</span>
+                            <span id="rate-limit-val" style="color: var(--accent-purple); font-weight: 600;">10s</span>
+                        </label>
+                        <input type="range" id="ai-rate-slider" min="3" max="60" value="10" style="width: 100%; margin-top: 10px; accent-color: #e040fb;">
+                        <span style="font-size: 10px; color: var(--text-muted); display: block; margin-top: 4px;">Min interval between automatic analyses. Prevents Ollama overload.</span>
+                    </div>
+
+                    <!-- Clear Feed Button -->
+                    <button id="clear-feed-btn" class="control-btn" style="width: 100%; margin-top: 10px; justify-content: center; background: rgba(255,255,255,0.03); color: var(--text-secondary); border-color: rgba(255,255,255,0.05);">
+                        <i data-lucide="trash-2"></i> Clear Analyst Feed
+                    </button>
+                </section>
+
+                <!-- Right Side: Scrolling AI Analysis Cards Feed -->
+                <section class="panel glass" style="overflow: hidden;">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <i data-lucide="brain-circuit" style="color: #e040fb;"></i>
+                            <h2>AI Security Insights Feed</h2>
+                        </div>
+                        <div id="ai-feed-status" style="font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;">
+                            <span class="status-dot" style="background-color: var(--text-muted); width: 6px; height: 6px; border-radius: 50%;"></span>
+                            <span id="ai-status-desc">Monitoring Traffic...</span>
+                        </div>
+                    </div>
+                    
+                    <div id="ai-feed-viewport" style="flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+                        <!-- Placeholder when empty -->
+                        <div id="ai-feed-placeholder" class="inspector-placeholder" style="height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
+                            <i data-lucide="shield-alert" class="placeholder-icon" style="color: var(--text-muted); width: 44px; height: 44px;"></i>
+                            <h3>Analyst Feed Empty</h3>
+                            <p style="max-width: 380px; text-align: center; font-size: 13px;">Enable <strong>Auto-Analyze</strong> or start capturing packets. The AI will parse protocol anomalies, flags, and payload risks automatically.</p>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+
+        <!-- ===================================================================
+             PANEL 3: Security Alerts Intrusion View
+             =================================================================== -->
+        <div id="alerts-view" class="view-panel hidden">
+            <main class="workspace-grid" style="grid-template-columns: 320px 1fr; height: calc(100vh - 120px);">
+                <!-- Left Side: Threat Metrics & Quick Controls -->
+                <section class="panel glass" style="padding: 20px; gap: 20px; overflow-y: auto;">
+                    <div class="panel-header" style="padding: 0; border: none; margin-bottom: 10px;">
+                        <div class="panel-title">
+                            <i data-lucide="shield-alert" style="color: var(--accent-red);"></i>
+                            <h2>Threat Statistics</h2>
+                        </div>
+                    </div>
+
+                    <!-- Live Counters -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <!-- Critical Counter -->
+                        <div class="metric-card glass" style="padding: 12px; align-items: center; border-left: 3px solid var(--accent-red);">
+                            <span style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">Critical</span>
+                            <h2 id="count-critical" style="color: var(--accent-red); margin-top: 4px; font-weight: 700;">0</h2>
+                        </div>
+                        <!-- High Counter -->
+                        <div class="metric-card glass" style="padding: 12px; align-items: center; border-left: 3px solid var(--accent-orange);">
+                            <span style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">High</span>
+                            <h2 id="count-high" style="color: var(--accent-orange); margin-top: 4px; font-weight: 700;">0</h2>
+                        </div>
+                        <!-- Medium Counter -->
+                        <div class="metric-card glass" style="padding: 12px; align-items: center; border-left: 3px solid var(--accent-yellow);">
+                            <span style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">Medium</span>
+                            <h2 id="count-medium" style="color: var(--accent-yellow); margin-top: 4px; font-weight: 700;">0</h2>
+                        </div>
+                        <!-- Low Counter -->
+                        <div class="metric-card glass" style="padding: 12px; align-items: center; border-left: 3px solid #0088ff;">
+                            <span style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">Low</span>
+                            <h2 id="count-low" style="color: #0088ff; margin-top: 4px; font-weight: 700;">0</h2>
+                        </div>
+                    </div>
+
+                    <!-- Threat Mitigation Assistant Control -->
+                    <div class="ai-config-group" style="margin-top: 10px;">
+                        <label class="field-label">Mitigation AI Model</label>
+                        <select id="mitigation-model-select" class="search-input" style="width: 100%; margin-top: 6px;">
+                            <option value="">Querying Models...</option>
+                        </select>
+                        <span style="font-size: 10px; color: var(--text-muted); display: block; margin-top: 4px;">Used to analyze selected threats and generate defense recommendations.</span>
+                    </div>
+
+                    <!-- Quick Actions Drawer -->
+                    <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
+                        <label class="field-label">Quick Actions</label>
+                        <!-- Clear Alerts -->
+                        <button id="clear-alerts-btn" class="control-btn" style="justify-content: center; background: rgba(255,255,255,0.03); color: var(--text-secondary); border-color: rgba(255,255,255,0.05);">
+                            <i data-lucide="trash-2"></i> Clear Alerts Log
+                        </button>
+                        <!-- Audio Alerts -->
+                        <button id="toggle-sound-btn" class="control-btn" style="justify-content: center; background: rgba(255,255,255,0.03); color: var(--text-secondary); border-color: rgba(255,255,255,0.05);">
+                            <i data-lucide="volume-2"></i> Audio Alerts: On
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Right Side: Scrolling Real-Time Alerts Feed -->
+                <section class="panel glass" style="overflow: hidden;">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <i data-lucide="shield-alert" style="color: var(--accent-red);"></i>
+                            <h2>Real-Time Intrusion Alert Log</h2>
+                        </div>
+                        <div id="ids-status" style="font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;">
+                            <span class="status-dot" style="background-color: var(--accent-green); width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 6px var(--accent-green);"></span>
+                            <span>IDS Engine Active</span>
+                        </div>
+                    </div>
+
+                    <div id="alerts-feed-viewport" style="flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+                        <!-- Placeholder when empty -->
+                        <div id="alerts-placeholder" class="inspector-placeholder" style="height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
+                            <i data-lucide="shield-check" class="placeholder-icon" style="color: var(--accent-green); width: 48px; height: 48px; filter: drop-shadow(0 0 10px rgba(0, 230, 118, 0.15));"></i>
+                            <h3>All Systems Secure</h3>
+                            <p style="max-width: 400px; text-align: center; font-size: 13px;">No intrusion vectors, port scans, or network spoofing payloads detected on the current active capture.</p>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Initialize Lucide Icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    <!-- Main SPA Frontend Script -->
+    <script src="app.js"></script>
+</body>
+</html>
