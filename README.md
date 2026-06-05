@@ -28,11 +28,11 @@ flowchart TD
         tshark -->|Raw pcap storage| pcap_temp
     end
 
-    subgraph local AI Engine
+    subgraph local_AI_Engine ["Local AI Engine"]
         ollama["Ollama Server (127.0.0.1:11434)"]
     end
 
-    subgraph Frontend Single Page Application (SPA)
+    subgraph Frontend_SPA ["Frontend Single Page Application (SPA)"]
         app["index.html + app.js (Tailored Dark Theme)"]
         chart["Chart.js (Volume & Protocols)"]
         audio["Web Audio API (Alert Chimes)"]
